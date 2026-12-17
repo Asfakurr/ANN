@@ -1,4 +1,3 @@
-"""Correct reproducible ANN experiment matching the final report."""
 import json
 from pathlib import Path
 import numpy as np
