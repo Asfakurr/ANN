@@ -1,0 +1,258 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{balance}
+\graphicspath{{Figures/}}
+\begin{document}
+\title{Design and Implementation of an Artificial Neural Network for Osteoporosis Pattern Classification}
+\author{\IEEEauthorblockN{Asfakur Rohman}\IEEEauthorblockA{B.Sc. in Computer Science and Engineering\\Department of Computer Science and Engineering\\Varendra University, Rajshahi, Bangladesh\\Student ID: 232311223}}
+\maketitle
+
+\begin{abstract}
+Osteoporosis is a binary health-classification problem in which demographic, lifestyle, nutritional, hormonal, and medical variables can be used to identify individuals associated with osteoporosis. This work presents a feedforward artificial neural network (ANN) for binary pattern classification using the Lifestyle Factors Influencing Osteoporosis dataset. The supplied dataset contains 1,958 records and 16 columns. The identifier is removed, blank categorical entries are handled explicitly, Age is standardized, and categorical variables are one-hot encoded. A stratified 70/15/15 training, validation, and independent testing strategy prevents data leakage. Four ANN configurations are compared against a logistic-regression baseline. The selected network contains 29 encoded inputs, one hidden layer of eight ReLU neurons, and one binary output. Adam optimization is used with learning rate 0.001, batch size 32, L2 coefficient $10^{-4}$, and 78 selected epochs. On the independent test set, the ANN obtains 79.25\% accuracy, 86.44\% precision, 69.39\% recall, 76.98\% F1-score, and 0.858 ROC-AUC. The results show that a compact ANN can learn useful nonlinear patterns, although its error profile and the absence of external validation limit practical interpretation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+artificial neural network, osteoporosis, pattern classification, multilayer perceptron, medical data, machine learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Osteoporosis is a skeletal disorder associated with reduced bone strength and increased fracture risk. Computational methods can support the identification of patterns associated with higher risk. Khanna et al. developed an osteoporosis decision-support system using feature selection and heterogeneous ML models \cite{khanna2023}. Tu et al. evaluated ten ML algorithms using nationwide healthcare records and reported strong performance from a stacked approach \cite{tu2024}. These studies show that preprocessing, feature availability, population, and evaluation protocol strongly affect results.
+
+This assignment focuses on independently designing an ANN for pattern classification. The selected dataset is the public Lifestyle Factors Influencing Osteoporosis dataset attributed to Amit Kulkarni \cite{kulkarni2024}. The objective is to build a reproducible preprocessing and ANN pipeline, justify the architecture, evaluate it on an independent test set, and analyze its errors.
+
+\section{Literature Review / Related Work}
+Machine learning has been applied to osteoporosis prediction using clinical, demographic, and lifestyle variables. Khanna et al. combined feature selection with heterogeneous classifiers and explainable AI \cite{khanna2023}. Tu et al. used nationwide chronic-disease records and compared multiple classifiers before constructing a stacked model \cite{tu2024}. Research using the same 1,958-record dataset emphasizes that it is a methodological benchmark rather than a population-level epidemiological sample \cite{wang2026}. Other work has also investigated classification on this dataset using different algorithmic strategies \cite{inertial2025}.
+
+A multilayer perceptron is appropriate for the present structured tabular problem because it can learn nonlinear relationships without the spatial assumptions of CNNs or sequential assumptions of recurrent models. The scikit-learn MLP implementation supports backpropagation, nonlinear hidden layers, Adam optimization, and probability prediction \cite{pedregosa2011}.
+
+\section{Dataset Description and Preprocessing}
+\subsection{Dataset}
+The supplied CSV contains 1,958 records and 16 columns. The binary target is \textit{Osteoporosis}; the identifier \textit{Id} is removed. The target is perfectly balanced with 979 samples in each class. The numerical feature is \textit{Age}, ranging from 18 to 90 years with mean 39.10 and standard deviation 21.36 years. Categorical variables represent gender, hormonal changes, family history, race/ethnicity, body weight, calcium intake, vitamin D intake, physical activity, smoking, alcohol consumption, medical conditions, medications, and prior fractures.
+
+\begin{table}[t]
+\caption{Dataset Characteristics}
+\centering
+\begin{tabular}{ll}
+\toprule
+Property & Value\\
+\midrule
+Samples & 1,958\\
+Columns & 16\\
+Target & Osteoporosis (0/1)\\
+Class 0 / Class 1 & 979 / 979\\
+Numerical feature & Age\\
+Categorical features & 13\\
+Identifier & Id (removed)\\
+Age range & 18--90\\
+Age mean $\pm$ SD & 39.10 $\pm$ 21.36\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Exploratory Analysis}
+The supplied data are inspected before modeling. The age and target distributions are shown in Figs.~\ref{fig:age} and~\ref{fig:class}. The balanced target means that synthetic oversampling is unnecessary.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{age_distribution.png}
+\caption{Age distribution in the supplied dataset.}
+\label{fig:age}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{class_distribution.png}
+\caption{Distribution of the two osteoporosis target classes.}
+\label{fig:class}
+\end{figure}
+
+\subsection{Missing Values and Encoding}
+Blank values occur in Alcohol Consumption, Medical Conditions, and Medications. These entries are represented as None, consistent with the documented category structure of the dataset \cite{wang2026}. After removing \textit{Id}, Age is median-imputed and standardized, while categorical variables are one-hot encoded. The standardization operation is
+\begin{equation}
+z=\frac{x-\mu}{\sigma}.
+\end{equation}
+
+The preprocessing transformer is fitted only on training data and then applied to validation and test data. The resulting representation contains 29 encoded input features.
+
+\subsection{Experimental Split}
+A stratified 70/15/15 split creates 1,370 training, 294 validation, and 294 test samples. Random seed 42 is used for reproducibility \cite{sklearnsplit}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{preprocessing_flow.png}
+\caption{Leakage-aware preprocessing and experimental workflow.}
+\label{fig:preprocess}
+\end{figure}
+
+\section{Proposed Methodology}
+\subsection{Problem Formulation}
+Let $x\in\mathbb{R}^{29}$ be the encoded feature vector and $y\in\{0,1\}$ the target. The hidden representation is
+\begin{equation}
+h=\operatorname{ReLU}(W_1x+b_1),
+\end{equation}
+and the output probability is
+\begin{equation}
+\hat y=\sigma(W_2h+b_2).
+\end{equation}
+The binary cross-entropy objective is
+\begin{equation}
+L=-\frac{1}{N}\sum_{i=1}^{N}\left[y_i\log(\hat y_i)+(1-y_i)\log(1-\hat y_i)\right].
+\end{equation}
+
+\subsection{ANN Architecture}
+Four candidate architectures are compared: 8; 16--8; 32--16; and 64--32 hidden neurons. All candidates use ReLU activation, Adam, learning rate 0.001, batch size 32, and L2 coefficient $10^{-4}$. Validation performance determines the final architecture. The selected network is 29--8--1.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{architecture.png}
+\caption{Selected ANN architecture.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Hyperparameter Rationale}
+A learning rate of 0.001 provides a stable Adam starting point for standardized tabular data. Batch size 32 provides frequent gradient updates. ReLU provides a simple nonlinear transformation, while the compact hidden-layer candidates limit unnecessary capacity. L2 regularization discourages excessive weights.
+
+\begin{table}[t]
+\caption{Final ANN Configuration}
+\centering
+\begin{tabular}{ll}
+\toprule
+Parameter & Value\\
+\midrule
+Input features & 29\\
+Hidden layers & 1\\
+Hidden neurons & 8\\
+Hidden activation & ReLU\\
+Output & 1 sigmoid probability\\
+Loss & Binary cross-entropy / log-loss\\
+Optimizer & Adam\\
+Learning rate & 0.001\\
+Batch size & 32\\
+L2 coefficient & $10^{-4}$\\
+Selected epochs & 78\\
+Random seed & 42\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Training and Selection}
+Each candidate is trained for up to 100 epochs. Validation log-loss is recorded after each epoch, and the epoch with minimum validation loss is selected. The final architecture is selected before refitting on train plus validation data. The test set is not used for model selection.
+
+\section{Experimental Results and Discussion}
+\subsection{Architecture Selection}
+The validation results are shown in Table~\ref{tab:architecture}.
+
+\begin{table}[t]
+\caption{Architecture Selection on Validation Set}
+\label{tab:architecture}
+\centering
+\begin{tabular}{ccccc}
+\toprule
+Architecture & Epoch & Accuracy & F1 & AUC\\
+\midrule
+8 & 78 & 84.35\% & 83.33\% & 0.891\\
+16--8 & 9 & 81.29\% & 80.29\% & 0.894\\
+32--16 & 20 & 82.31\% & 81.16\% & 0.895\\
+64--32 & 16 & 81.63\% & 80.71\% & 0.897\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 8-neuron network gives the highest validation accuracy and F1-score. Larger networks produce similar AUC but do not improve validation accuracy.
+
+\subsection{Learning Behavior}
+The selected configuration reaches its minimum validation loss at epoch 78. The learning curves are shown in Fig.~\ref{fig:learning}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{learning_curves.png}
+\caption{Training and validation log-loss for the selected ANN.}
+\label{fig:learning}
+\end{figure}
+
+The validation curve supports selecting the training duration instead of using an unnecessarily large epoch count.
+
+\subsection{Independent Test Performance}
+The independent test set contains 294 samples, with 147 samples in each class. The final ANN achieves 79.25\% accuracy, 86.44\% precision, 69.39\% recall, 76.98\% F1-score, and 0.858 ROC-AUC.
+
+\begin{table}[t]
+\caption{Independent Test Performance}
+\centering
+\begin{tabular}{lcc}
+\toprule
+Metric & ANN & Logistic Baseline\\
+\midrule
+Accuracy & 79.25\% & 78.91\%\\
+Precision & 86.44\% & 85.71\%\\
+Recall & 69.39\% & 69.39\%\\
+F1-score & 76.98\% & 76.69\%\\
+ROC-AUC & 0.858 & 0.852\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ANN provides a modest improvement over the linear baseline. Accuracy increases from 78.91\% to 79.25\%, while ROC-AUC increases from 0.852 to 0.858. Recall remains 69.39\%.
+
+\subsection{Misclassification Analysis}
+The confusion matrix is shown in Fig.~\ref{fig:confusion}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{confusion_matrix.png}
+\caption{Confusion matrix on the independent test set.}
+\label{fig:confusion}
+\end{figure}
+
+The confusion matrix is
+\begin{equation}
+\begin{bmatrix}
+131&16\\
+45&102
+\end{bmatrix}.
+\end{equation}
+Thus, there are 16 false positives and 45 false negatives. The precision of 86.44\% indicates relatively reliable positive predictions, whereas recall of 69.39\% shows that a meaningful fraction of positive cases is missed. Threshold adjustment could change this trade-off, but such tuning should be performed only on development data.
+
+\subsection{ROC Analysis}
+The ROC curve in Fig.~\ref{fig:roc} has AUC 0.858, indicating useful ranking ability across thresholds.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{roc_curve.png}
+\caption{ROC curve for the final ANN.}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Overfitting and Underfitting}
+The compact 8-neuron model gives the best validation accuracy, while larger models do not provide an accuracy gain. The validation loss reaches a minimum at epoch 78. These observations suggest that additional capacity is not justified by the available data. The modest difference from logistic regression also indicates that much of the classification signal can be represented by relatively simple relationships.
+
+\subsection{Error Analysis, Strengths, and Limitations}
+The dominant error is the 45 false-negative cases. This asymmetric error profile is important for screening-oriented interpretation. The experiment's strengths include leakage-aware preprocessing, explicit architecture comparison, an untouched test set, reproducibility, and baseline comparison.
+
+Limitations include the small number of numerical variables, categorical proxies for some health factors, interpretation of blank categorical values, absence of external validation, and the possibility that results are specific to this dataset. The model is therefore an academic pattern-classification experiment rather than a clinical diagnostic system.
+
+\section{Conclusion and Future Work}
+This study designed and implemented a compact ANN for osteoporosis pattern classification using a 1,958-record tabular dataset. A stratified 70/15/15 split, training-aware preprocessing, validation-based architecture selection, and independent testing were used.
+
+The selected 29--8--1 ANN achieved 79.25\% accuracy, 86.44\% precision, 69.39\% recall, 76.98\% F1-score, and 0.858 ROC-AUC. It slightly outperformed the logistic-regression baseline, demonstrating useful nonlinear modeling capacity while remaining simple enough for reproducible academic analysis.
+
+Future work should evaluate repeated cross-validation, threshold selection using validation data, richer clinical variables, explainability, calibration, and external validation. Tree-based and ensemble methods can also be compared under the same evaluation protocol.
+
+\section*{Acknowledgment}
+The author acknowledges the Department of Computer Science and Engineering, Varendra University, for the academic context of this assignment and the public dataset contributors for making the source data accessible.
+
+\balance
+\begin{thebibliography}{00}
+\bibitem{kulkarni2024} A. Kulkarni, Lifestyle Factors Influencing Osteoporosis, Kaggle, 2024. [Online]. Available: \url{https://www.kaggle.com/datasets/amitvkulkarni/lifestyle-factors-influencing-osteoporosis}
+\bibitem{khanna2023} V. V. Khanna et al., A decision support system for osteoporosis risk prediction using machine learning and explainable artificial intelligence, \textit{Heliyon}, vol. 9, no. 12, p. e22456, 2023.
+\bibitem{tu2024} J.-B. Tu et al., Using machine learning techniques to predict the risk of osteoporosis based on nationwide chronic disease data, \textit{Scientific Reports}, vol. 14, p. 5245, 2024.
+\bibitem{wang2026} W. Wang et al., Stability-driven osteoporosis screening: Multi-view consensus feature selection with external validation and sensitivity analysis, \textit{Journal of Clinical Medicine}, vol. 15, no. 2, p. 677, 2026.
+\bibitem{inertial2025} Two-step inertial algorithms for nonexpansive mappings: An application to osteoporosis, \textit{Journal of Mathematics}, 2025.
+\bibitem{pedregosa2011} F. Pedregosa et al., Scikit-learn: Machine learning in Python, \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{sklearnsplit} Scikit-learn Developers, train_test_split, scikit-learn documentation. [Online]. Available: \url{https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html}
+\bibitem{kingma2014} D. P. Kingma and J. Ba, Adam: A method for stochastic optimization, arXiv:1412.6980, 2014.
+\end{thebibliography}
+\end{document}
